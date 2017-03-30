@@ -1,23 +1,15 @@
-# SSR
-
 **Purpose of SSR:**
 ===================================
 
 - SEO: search engine indexing
 - sharing (facebook linter)
-- accessibility: (App works without Javascript)
+- accessibility: (semantic html, app works without Javascript)
 - performance: rendering app and making requests is faster on server than on slow devices
 
-<!--
-Single Page Applications render and manipulate the DOM 
-
-Not serving semantic HTML
-
-The interaction-performance gains of single page-->
 
 ### express server
 
-If we want server-side rendering, we must first create a server. There are lots of options ([Hapi](https://hapijs.com/) [Koa](http://koajs.com/), [Sails](http://sailsjs.com/)...), but we are going to use [Express](http://expressjs.com/) for our app.
+First thing's first, if we want server-side rendering, we need a server. There are lots of options ([Hapi](https://hapijs.com/) [Koa](http://koajs.com/), [Sails](http://sailsjs.com/)...), but we are going to use [Express](http://expressjs.com/) for our app.
 
 First install express and create a new file.
 
@@ -33,13 +25,13 @@ const express = require('express')
 
 const app = express()
 app.use('*', (request, response) => {
-	res.send('this was sent from my express server')
+	response.send('this was sent from my express server')
 })
 
 app.listen(8080)
 ```
 
-Now run `node server.js` in your command line, and navigate to `localhost:8080` in a web browser.
+Now run `node server` in your command line, and navigate to `localhost:8080` in a web browser.
 
 
 **server.js step-by-step:**
@@ -47,7 +39,7 @@ Now run `node server.js` in your command line, and navigate to `localhost:8080` 
 - require express (`import`s are not supported in node)
 - create an app by calling `express()`
 - `.use()` method on `app` allows us to define a request handler for a route, we have specified `'*'` for the route, this will catch all requests (we could also omit this argument, to achieve the same effect)
-- the second argument to `.get` is a callback function, express injects a `request` and `response` object into the callback
+- the second argument to `.use` is a callback function, express injects `request` and `response` objects into the callback
 - the `.send()` method on the `response` object sends data (string or buffer) to the client
 - `app.listen()` starts the server listening on the port passed to it
 
@@ -99,9 +91,11 @@ Update `package.json` to lint `server.js` and start the server on `yarn start`
     "build": "rimraf build/ && webpack -p",
     "dev": "webpack-dev-server --config webpack.config.dev.js",
     "lint": "eslint --fix src/ server.js",
-    "start": "node server"
+    "start": "export NODE_ENV=production && node server"
   },
 ```
+
+Setting NODE_ENV to production, will help speed up React. Webpack does this for the client code when we add `-p`.
 
 ### html template
 
@@ -229,12 +223,12 @@ require('babel-register')({
   presets: ['es2015'],
 })
 ```
-- `extensions` accepts an array of file-extensions (required files with extensions, that match any of the ones defined here will be transpiled)
+- `extensions` accepts an array of file-extensions (required files, with extensions that match any of the ones defined here, will be transpiled)
 - `presets` is for specifiying what babel presets to use (the same as the `presets` in a `.babelrc` file)
 
 But it still breaks :(
 
-Webpack has also been taking care of our `.css` imports. Node cannot deal with CSS, even babel-register cannot help us, we need to use `ignore-styles` to ignore the... styles.
+Webpack has also been taking care of our `.css` imports. Node cannot deal with CSS, even babel-register cannot help us, we need to use the `ignore-styles` package.
 
 `yarn add ignore-styles`
 
@@ -267,8 +261,9 @@ _example:_
 
 ```javascript
 const context = {}
-const appEntry = createElement(StaticRouter, { location: '/path/to/route', context },
-	createElement(App))
+const appEntry = createElement(
+	StaticRouter, { location: '/path/to/route', context }, createElement(
+		App))
 renderToString(appEntry)
 if (context.url) {
 	// handle redirect
@@ -289,7 +284,7 @@ const { createElement } = require('react')
 We need our `App` component, and our `store`.
 
 ```javascript
-const App = require('./src/components/app/app').default // .default because node doesn't automatically grab the default export
+const App = require('./src/components/app/app').default // .default because require doesn't automatically pass the default export
 const store = require('./src/store').default
 ```
 
@@ -372,7 +367,7 @@ Build and start the server again, navigate to `localhost:8080` and "View Source"
 
 ### store
 
-Currently, the store is created inside of `src/store/index.js`, by the time it is required in `server.js`. There is a single `store` in memory scoped outside of our request handler. On the server, every request is sharing the same store. The store should be scoped to the request handler.
+Currently, the store is created inside of `src/store/index.js`. There is a single `store` in memory scoped outside of our request handler. On the server, every request is sharing the same store. When a user makes a request, the store already has all the data from every other user's requests. If there was login information, or user-specific sensitive data in our app, this would be a huge problem. The store should be scoped to the request handler.
 
 The easiest way to defer calling `createStore` is to wrap the export in a function.
 
@@ -415,9 +410,9 @@ The store is now scoped to the request handler.
 
 ### async requests
 
-As we have seen `renderToString` is triggering the request to the API, and it is even hydrating the store when the request is completes. But the server is not waiting for any of that to happen before returning the HTML to the client. 
+As we have seen `renderToString` is triggering the request to the API, and it is even hydrating the store when the request completes. But the server is not waiting for any of that to happen before returning the HTML to the client. 
 
-There are a lot of ways to do this, but we know that the request is already firing, and that the store is being updated, so we can piggy-back on what we already have. 
+There are a lot of ways to trigger and wait for async requests on the server, but we already know that the request is firing, and that the store is being updated, so we can piggy-back on what we already have, by subscribing to the store.
 
 `server.js`
 
@@ -527,19 +522,32 @@ You can even disable javascript, and the entire app will still work!
 
 ### caching
 
-As nice as it is to be sending all this semantic html to the client. With the wait for the API request to return and even calling `renderToString` twice, the server response time, is a lot slower than it was when we were calling `response.send` immediately.
+As nice as it is to be sending all this semantic html to the client. With the wait for the API request to return and calling `renderToString` twice, the server response time is a lot slower than it was when we were calling `response.send` immediately.
 
 The individual pages of our app don't change much, instead of making a new request for data every time a client requests a page, we can cache the rendered html.
 
-We just need to define a cache object in the upper scope.
+We can use a library called `lru-cache` for simple, in-memory caching.
+
+
+`yarn add lru-cache`
+
+
+We just need to import the library and, and instantiate a cache object.
 
 `server.js`
 
 ```javascript
-const htmlCache = {}
+const LRU = require('lru-cache')
+...
+const cache = LRU({
+  max: 11,
+  maxAge: 3600000,
+})
 ```
 
-Append our rendered HTML to the object, using the request.url as the key.
+The `max` option lets us set the size of the cache. The number (`11`), by default, represents the number of items, but it can be overriden by defining a `length` function. The `maxAge` option is how long to store each item (in milliseconds), it won't actively delete items when the time is up, instead it checks the age before returning a requested item.
+
+We can add items to the cache, in our request handler.
 
 `server.js`
 
@@ -551,15 +559,15 @@ const htmlResponse = htmlTemplate({
 	state,
 })
 response.send(htmlResponse)
-htmlCache[request.url] = htmlResponse
+cache.set(request.url, htmlResponse)
 ```
 
 Now we can define a new request handler.
 
 ```javascript
 function checkCache(request, response, next) {
-  if (htmlCache[request.url]) {
-    response.send(htmlCache[request.url])
+  if (cache.has(request.url)) {
+    response.send(cache.get(request.url))
     return
   }
 
@@ -610,58 +618,65 @@ app.use(checkCache)
 app.use(handleSSRRequest)
 ```
 
+*Notes on caching:*
 
+Simple, in-memory caching works for our site, because it is only eleven pages, and there is no user-specific content. If your site has any kind of login, or you are serving user-specific data, caching entire pages won't be very useful, and you'll have to look into caching individual components [like walmart](https://medium.com/walmartlabs/reactjs-ssr-profiling-and-caching-5d8e9e49240c). If you have an e-commerce site with millions of products, your cache will not fit in memory, and you'll have to use a storage service (like S3), and request cached items/pages from it.
 
-### keeping fresh
+### handling redirects
 
-We probably don't want to cache pages forever, it is possible that the data from the API might change, and it would be good to serve up-to-date pages.
+If we want to serve a user the main page when they navigate to a route that doesn't exist on the client, we might want the server to also serve them the main page when they request from it, a route that doesn't exist. 
 
-We can create a wrapper function to package our cached pages with a `createdAt` and an `expires` field.
+`StaticRouter` will not trigger a re-render if it runs into a redirect. Instead, it updates the `context` object passed into it. To handle redirects server-side, we have to check if the `context` object has been mutated. First, let's pass a `context` object, that we have a reference to, to `StaticRouter` and then return it from `bootstrapApp`.
 
-```javascript
-function makeCacheObject (html, expires = 3600000) {
-  return {
-    html,
-    expires,
-    createdAt: Date.now(),
-  }
-}
-
-function isFresh (cacheObj) {
-  return (Date.now() - cacheObj.createdAt) < cacheObj.expires
-}
-```
-
-And a helper function to check if it is passed expiration.
+`server.js`
 
 ```javascript
-function isFresh (cacheObj) {
-  return (Date.now() - cacheObj.createdAt) < cacheObj.expires
+function bootstrapApp(location, store) {
+	const context = {}
+	...
+		StaticRouter, { location, context }, createElement(
+	...
+	const appHTML = renderToString(appEntry)
+	return { appHTML, context }
 }
 ```
 
-Now we just need to remember to wrap the html when we set the cache
+And update handleSSRRequest to deal with this change.
 
 ```javascript
- htmlCache[request.url] = makeCacheObject(htmlResponse)
+const { appHTML } = bootstrapApp(request.url, store)
 ```
 
-And update the checkCache handler.
+Now we can check the context after the initial bootstrap.
 
 ```javascript
-function checkCache(request, response, next) {
-  if (htmlCache[request.url] && isFresh(htmlCache[request.url])) {
-    response.send(htmlCache[request.url].html)
-    return
-  }
-
-  next()
+const { context } = bootstrapApp(request.url, store)
+if (context.url) {
+	...
 }
 ```
 
-The server will now cache serve cached requests as long as they are less than 1 hour old.
+If the router ran into a redirect, unsubscribe and redirect the client.
 
-`server.js` in it's entirety, looks like this.
+```javascript
+if (context.url) {
+	response.redirect(context.url)
+	unsubscribe()
+	return
+}
+```
+
+And that's it.
+
+*Conclusion:*
+
+SSR with react, redux and react-router V4 is not too difficult. But performance, especially for a large site with lots of traffic, becomes very difficult.
+
+The best resource I have found on SSR performance is [this talk](https://www.youtube.com/watch?v=PnpfGy7q96U) by Sasha Aicken. [Infernojs](https://infernojs.org/) has also made strides in improving SSR performance. 
+
+
+
+`server.js` in it's entirety
 
 ```javascript
 require('babel-register')({
@@ -670,6 +685,7 @@ require('babel-register')({
 })
 require('ignore-styles')
 const express = require('express')
+const LRU = require('lru-cache')
 const { createElement } = require('react')
 const { StaticRouter } = require('react-router')
 const { Provider } = require('react-redux')
@@ -681,63 +697,61 @@ const App = require('./src/components/app/app').default
 const storeFactory = require('./src/store').default
 
 const app = express()
-const htmlCache = {}
-
-function makeCacheObject (html, expires = 3600000) {
-  return {
-    html,
-    expires,
-    createdAt: Date.now(),
-  }
-}
-
-function isFresh (cacheObj) {
-  return (Date.now() - cacheObj.createdAt) < cacheObj.expires
-}
+const cache = LRU({
+  max: 11,
+  maxAge: 3600000,
+})
 
 function bootstrapApp(location, store) {
+  const context = {}
   const appEntry = createElement(
     Provider, { store }, createElement(
-      StaticRouter, { location, context: {} }, createElement(
+      StaticRouter, { location, context }, createElement(
         App)))
-
-  return renderToString(appEntry)
+  const appHTML = renderToString(appEntry)
+  return { appHTML, context }
 }
 
 function checkCache(request, response, next) {
-  if (htmlCache[request.url] && isFresh(htmlCache[request.url])) {
-    response.send(htmlCache[request.url].html)
+  if (cache.has(request.url)) {
+    response.send(cache.get(request.url))
     return
   }
 
   next()
 }
 
-function handleSSRRequest (request, response) {
+function handleSSRRequest(request, response) {
   const store = storeFactory()
   const unsubscribe = store.subscribe(() => {
     const state = store.getState()
     if (!state.robotData.isPending) {
       unsubscribe()
-      const appHTML = bootstrapApp(request.url, store)
+      const { appHTML } = bootstrapApp(request.url, store)
       const htmlResponse = htmlTemplate({
         jsPath: manifest['main.js'],
         cssPath: manifest['main.css'],
+        preloadChunks: [manifest['profile.js']],
         appHTML,
         state,
       })
       response.send(htmlResponse)
-      htmlCache[request.url] = makeCacheObject(htmlResponse)
+      cache.set(request.url, htmlResponse)
     }
   })
 
-  bootstrapApp(request.url, store)
+  const { context } = bootstrapApp(request.url, store)
+  if (context.url) {
+    response.redirect(context.url)
+    unsubscribe()
+    return
+  }
   store.dispatch({ type: 'INIT_SSR' })
 }
 
 app.use('/static', express.static('./build/static'))
 app.use(checkCache)
-app.use('/', handleSSRRequest)
+app.use(handleSSRRequest)
 
 app.listen(8080)
 ```
