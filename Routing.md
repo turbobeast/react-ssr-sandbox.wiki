@@ -1,5 +1,3 @@
-# Routing
-
 **Purpose of Routing**
 ============================
 - navigate within an SPA
