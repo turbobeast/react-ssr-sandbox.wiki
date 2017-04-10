@@ -1,5 +1,3 @@
-# Lazy Loading
-
 **Purpose of Lazy Loading:**
 ====================================
 
