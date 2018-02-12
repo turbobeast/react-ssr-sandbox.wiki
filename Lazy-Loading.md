@@ -260,11 +260,11 @@ const Profile = ({ robot }) => (
     <div style={[column, address]}>
       <h3>Address</h3>
       <p style={addressP}>
-        { robot.address.street},&nbsp;
-        { robot.address.suite}
+        {robot.address.street},&nbsp;
+        {robot.address.suite}
       </p>
-      <p style={addressP}>{ robot.address.city}</p>
-      <p style={addressP}>{ robot.address.zipcode}</p>
+      <p style={addressP}>{robot.address.city}</p>
+      <p style={addressP}>{robot.address.zipcode}</p>
       <a style={button} href={`mailto:${robot.email}`}>Email</a>
     </div>
   </div>)
