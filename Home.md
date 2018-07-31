@@ -1,4 +1,4 @@
-# React Training Part 3
+# React SSR Sandbox
 
 This repo covers
 - [Routing](Routing)
