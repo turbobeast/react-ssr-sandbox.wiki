@@ -8,7 +8,7 @@ In a Single Page Application, routing is simply a system for choosing what piece
 _example:_
 
 ```javascript
-// ridiculously simple routing
+// simple routing
 render () {
 	switch (window.location.pathname) {
 		case '/':
